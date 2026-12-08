@@ -92,11 +92,11 @@ DELETE FROM category WHERE category_id IN ('cat-headphones', 'cat-speakers', 'ca
 -- Customer ranks. Keep one row per rank name; the old rank-vip-demo duplicated VIP.
 INSERT INTO customer_rank (rank_id,rank_name,min_spending) VALUES ('rank-bronze','BRONZE',100000000),('rank-silver','SILVER',150000000),('rank-gold','GOLD',250000000),('rank-vip','VIP',500000000) ON DUPLICATE KEY UPDATE rank_name=VALUES(rank_name),min_spending=VALUES(min_spending);
 
--- Insert demo admin only if its ID and email are both unused.
-INSERT INTO users (user_id,full_name,email,password,phone,role,rank_id) SELECT 'admin-001','Quản trị viên','admin@soundora.vn','admin123','0900000000','ADMIN','rank-vip' WHERE NOT EXISTS (SELECT 1 FROM users WHERE user_id='admin-001' OR email='admin@soundora.vn');
+-- Remove the former demo administrator; initialize a real admin through deployment bootstrap settings.
+DELETE FROM users WHERE user_id='admin-001';
 
--- Demo customer accounts.
-INSERT INTO users (user_id,full_name,email,password,phone,role,rank_id) VALUES ('sample-user-002','Nguyễn Minh Anh','minhanh@example.com','user123','0900000002','USER','rank-bronze'),('sample-user-003','Trần Hoàng Nam','hoangnam@example.com','user123','0900000003','USER','rank-silver'),('sample-user-004','Lê Thu Hà','thuha@example.com','user123','0900000004','USER','rank-gold'),('sample-user-005','Phạm Quốc Bảo','quocbao@example.com','user123','0900000005','USER','rank-vip') ON DUPLICATE KEY UPDATE full_name=VALUES(full_name),email=VALUES(email),password=VALUES(password),phone=VALUES(phone),role=VALUES(role),rank_id=VALUES(rank_id);
+-- Development-only sign-in credentials. The application upgrades each password to Argon2id on first login.
+INSERT INTO users (user_id,full_name,email,password,phone,role,rank_id) VALUES ('sample-user-002','Nguyễn Minh Anh','minhanh@example.com','MinhAnh-Dev-2026!','0900000002','USER','rank-bronze'),('sample-user-003','Trần Hoàng Nam','hoangnam@example.com','HoangNam-Dev-2026!','0900000003','USER','rank-silver'),('sample-user-004','Lê Thu Hà','thuha@example.com','ThuHa-Dev-2026!','0900000004','USER','rank-gold'),('sample-user-005','Phạm Quốc Bảo','quocbao@example.com','QuocBao-Dev-2026!','0900000005','USER','rank-vip') ON DUPLICATE KEY UPDATE full_name=VALUES(full_name),email=VALUES(email),password=VALUES(password),phone=VALUES(phone),role=VALUES(role),rank_id=VALUES(rank_id);
 
 INSERT INTO promotion (promotion_id, promotion_name, coupon_code, discount_type, discount_value, start_date_time, end_date_time) VALUES
 ('sample-promo-001', 'Ưu đãi khách hàng mới', 'SAMPLE10', 'PERCENTAGE', 10, DATE_SUB(NOW(), INTERVAL 10 DAY), DATE_ADD(NOW(), INTERVAL 30 DAY)),
@@ -126,21 +126,19 @@ INSERT INTO news_article (article_id, title, category, excerpt, content, emoji, 
 ('sample-news-005', 'Bắt đầu tập trống tại nhà', 'Tư vấn', 'Chuẩn bị không gian và dụng cụ tập trống cơ bản.', 'Chọn vị trí phù hợp, dùng pad tập và bảo vệ tai khi luyện tập lâu.', '🥁', 'Soundora', '#14532d', '#22c55e', 0, NULL, NOW());
 
 INSERT INTO admin_audit_log (audit_id, actor_email, action, detail, created_at) VALUES
-('sample-audit-001', 'admin@soundora.vn', 'Tạo sản phẩm', 'Tạo sản phẩm nhạc cụ mẫu product_id 1', DATE_SUB(NOW(), INTERVAL 4 DAY)),
-('sample-audit-002', 'admin@soundora.vn', 'Cập nhật danh mục', 'Cập nhật danh mục guitar', DATE_SUB(NOW(), INTERVAL 3 DAY)),
-('sample-audit-003', 'admin@soundora.vn', 'Tạo khuyến mãi', 'Tạo chương trình SAMPLE10', DATE_SUB(NOW(), INTERVAL 2 DAY)),
-('sample-audit-004', 'admin@soundora.vn', 'Phản hồi liên hệ', 'Đã phản hồi sample-contact-004', DATE_SUB(NOW(), INTERVAL 1 DAY)),
-('sample-audit-005', 'admin@soundora.vn', 'Cập nhật cài đặt', 'Cập nhật phí giao hàng', NOW());
+('sample-audit-001', 'demo-operator', 'Tạo sản phẩm', 'Tạo sản phẩm nhạc cụ mẫu product_id 1', DATE_SUB(NOW(), INTERVAL 4 DAY)),
+('sample-audit-002', 'demo-operator', 'Cập nhật danh mục', 'Cập nhật danh mục guitar', DATE_SUB(NOW(), INTERVAL 3 DAY)),
+('sample-audit-003', 'demo-operator', 'Tạo khuyến mãi', 'Tạo chương trình SAMPLE10', DATE_SUB(NOW(), INTERVAL 2 DAY)),
+('sample-audit-004', 'demo-operator', 'Phản hồi liên hệ', 'Đã phản hồi sample-contact-004', DATE_SUB(NOW(), INTERVAL 1 DAY)),
+('sample-audit-005', 'demo-operator', 'Cập nhật cài đặt', 'Cập nhật phí giao hàng', NOW());
 
 INSERT INTO cart (cart_id, user_id) VALUES
-('sample-cart-001', 'admin-001'),
 ('sample-cart-002', 'sample-user-002'),
 ('sample-cart-003', 'sample-user-003'),
 ('sample-cart-004', 'sample-user-004'),
 ('sample-cart-005', 'sample-user-005');
 
 INSERT INTO cart_line_item (cart_line_item_id, cart_id, product_id, quantity) VALUES
-('sample-cart-line-001', 'sample-cart-001', '1', 1),
 ('sample-cart-line-002', 'sample-cart-002', '2', 1),
 ('sample-cart-line-003', 'sample-cart-003', '19', 1),
 ('sample-cart-line-004', 'sample-cart-004', '4', 1),
@@ -161,11 +159,11 @@ INSERT INTO order_line_item (order_line_item_id, product_id, unit_price, quantit
 ('sample-order-line-005', '5', 2390000, 2, 'sample-order-005');
 
 INSERT INTO order_history (history_id, order_id, status, changed_at, changed_by) VALUES
-('sample-order-history-001', 'sample-order-001', 'COMPLETED', DATE_SUB(NOW(), INTERVAL 8 DAY), 'admin@soundora.vn'),
-('sample-order-history-002', 'sample-order-002', 'SHIPPING', DATE_SUB(NOW(), INTERVAL 5 DAY), 'admin@soundora.vn'),
-('sample-order-history-003', 'sample-order-003', 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 4 DAY), 'admin@soundora.vn'),
-('sample-order-history-004', 'sample-order-004', 'PROCESSING', DATE_SUB(NOW(), INTERVAL 3 DAY), 'admin@soundora.vn'),
-('sample-order-history-005', 'sample-order-005', 'CANCELLED', DATE_SUB(NOW(), INTERVAL 1 DAY), 'admin@soundora.vn');
+('sample-order-history-001', 'sample-order-001', 'COMPLETED', DATE_SUB(NOW(), INTERVAL 8 DAY), 'demo-operator'),
+('sample-order-history-002', 'sample-order-002', 'SHIPPING', DATE_SUB(NOW(), INTERVAL 5 DAY), 'demo-operator'),
+('sample-order-history-003', 'sample-order-003', 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 4 DAY), 'demo-operator'),
+('sample-order-history-004', 'sample-order-004', 'PROCESSING', DATE_SUB(NOW(), INTERVAL 3 DAY), 'demo-operator'),
+('sample-order-history-005', 'sample-order-005', 'CANCELLED', DATE_SUB(NOW(), INTERVAL 1 DAY), 'demo-operator');
 
 INSERT INTO payment (payment_id, payment_method, amount, payment_date, payment_status, order_id) VALUES
 ('sample-payment-001', 'CASH', 3520000, DATE_SUB(NOW(), INTERVAL 8 DAY), 'COMPLETED', 'sample-order-001'),
@@ -185,11 +183,11 @@ INSERT INTO review (review_id, rating, comment, approved, user_id, product_id, o
 ('sample-review-005', 5, 'Giá hợp lý, âm thanh ấm.', 0, 'sample-user-002', '5', 'sample-order-005');
 
 INSERT INTO inventory_history (inventory_history_id, product_id, operation, quantity_change, stock_before, stock_after, note, changed_by, changed_at) VALUES
-('sample-inventory-001', '1', 'STOCK_IN', 12, 0, 12, 'Nhập tồn kho ban đầu', 'admin@soundora.vn', DATE_SUB(NOW(), INTERVAL 8 DAY)),
-('sample-inventory-002', '2', 'STOCK_IN', 19, 0, 19, 'Nhập tồn kho ban đầu', 'admin@soundora.vn', DATE_SUB(NOW(), INTERVAL 7 DAY)),
-('sample-inventory-003', '19', 'ORDER', -5, 18, 13, 'Xuất kho theo đơn sample-order-003', 'admin@soundora.vn', DATE_SUB(NOW(), INTERVAL 5 DAY)),
-('sample-inventory-004', '4', 'STOCK_IN', 33, 0, 33, 'Nhập tồn kho ban đầu', 'admin@soundora.vn', DATE_SUB(NOW(), INTERVAL 3 DAY)),
-('sample-inventory-005', '5', 'STOCK_IN', 10, 0, 10, 'Nhập tồn kho ban đầu', 'admin@soundora.vn', DATE_SUB(NOW(), INTERVAL 1 DAY));
+('sample-inventory-001', '1', 'STOCK_IN', 12, 0, 12, 'Nhập tồn kho ban đầu', 'demo-operator', DATE_SUB(NOW(), INTERVAL 8 DAY)),
+('sample-inventory-002', '2', 'STOCK_IN', 19, 0, 19, 'Nhập tồn kho ban đầu', 'demo-operator', DATE_SUB(NOW(), INTERVAL 7 DAY)),
+('sample-inventory-003', '19', 'ORDER', -5, 18, 13, 'Xuất kho theo đơn sample-order-003', 'demo-operator', DATE_SUB(NOW(), INTERVAL 5 DAY)),
+('sample-inventory-004', '4', 'STOCK_IN', 33, 0, 33, 'Nhập tồn kho ban đầu', 'demo-operator', DATE_SUB(NOW(), INTERVAL 3 DAY)),
+('sample-inventory-005', '5', 'STOCK_IN', 10, 0, 10, 'Nhập tồn kho ban đầu', 'demo-operator', DATE_SUB(NOW(), INTERVAL 1 DAY));
 
 INSERT INTO promotion_product (promotion_id, product_id) VALUES
 ('sample-promo-001', '1'),

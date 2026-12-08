@@ -2,7 +2,7 @@
    Soundora - Music Instrument E-Commerce
    Complete CSS Design System
    ============================================================ */
-
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
 /* ===== CSS VARIABLES ===== */
 :root {
   --primary: #6c5ce7;
@@ -504,6 +504,7 @@ button {
   margin-bottom: 12px;
   position: relative;
   z-index: 1;
+  line-height: normal;
 }
 
 .hero h1 .highlight {
@@ -522,7 +523,7 @@ button {
 
 .hero-image {
   position: absolute;
-  right: 40px;
+  right: 10px;
   bottom: 0;
   height: 100%;
   display: flex;
@@ -3320,6 +3321,12 @@ button {
   color: var(--dark-secondary);
   text-align: center;
 }
+.password-field { position: relative; }
+.password-field > input { padding-right: 48px; }
+.password-visibility-toggle { position: absolute; top: 50%; right: 12px; display: grid; place-items: center; padding: 6px; color: var(--dark-secondary); background: transparent; transform: translateY(-50%); }
+.password-visibility-toggle:hover { color: var(--primary); }
+.password-visibility-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+#lPass::-ms-reveal, #rPass::-ms-reveal { display: none; }
 .account-layout {
   display: grid;
   grid-template-columns: 300px 1fr;
@@ -3867,3 +3874,16 @@ img.pimg {
     transition: none !important;
   }
 }
+body.email-code-mode > :not(main) { display: none !important; }
+body.email-code-mode { min-height: 100vh; background: #f7f6ff; }
+body.email-code-mode > main { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; }
+body.email-code-mode > main > .container { width: 100%; max-width: 520px; margin: 0 auto; padding: 0; }
+.email-code-card { width: 100%; padding: 38px 32px; border-radius: 20px; background: #fff; box-shadow: 0 18px 55px rgba(38, 32, 93, .12); text-align: center; }
+.email-code-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 30px; color: #6655e8; font-size: 27px; font-weight: 700; }
+.email-code-brand i { font-size: 25px; }
+.email-code-card h1 { margin: 0 0 10px; color: #25233a; font-size: 24px; }
+.email-code-card p { color: #68677a; line-height: 1.65; overflow-wrap: anywhere; }
+.email-code-inputs { display: flex; justify-content: center; gap: 10px; margin: 28px 0 20px; }
+.email-code-input { width: 52px; height: 60px; border: 1px solid #d8d6ea; border-radius: 10px; color: #25233a; font-size: 25px; font-weight: 600; text-align: center; }
+.email-code-input:focus { border-color: #6655e8; outline: 3px solid rgba(102, 85, 232, .16); }
+@media (max-width: 480px) { .email-code-card { padding: 30px 18px; } .email-code-inputs { gap: 7px; } .email-code-input { width: min(13vw, 48px); height: 54px; } }

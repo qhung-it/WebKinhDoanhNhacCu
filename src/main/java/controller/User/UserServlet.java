@@ -3,6 +3,8 @@ package controller.User;
 import controller.service.impl.AccountEmailNotificationService;
 import controller.service.impl.OrderServiceImpl;
 import controller.service.impl.UserServiceImpl;
+import controller.util.UserSessionUtil;
+import controller.util.EmailVerificationTokens;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,7 +21,11 @@ import java.util.UUID;
 
 @WebServlet("/user/*")
 public class UserServlet extends jakarta.servlet.http.HttpServlet {
+
     private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
+    private final UserServiceImpl service = new UserServiceImpl();
+    private final OrderServiceImpl orders = new OrderServiceImpl();
+    private final AccountEmailNotificationService accountEmailService = new AccountEmailNotificationService();
 
     protected void send(jakarta.servlet.http.HttpServletResponse response, int status, Object body)
             throws java.io.IOException {
@@ -30,9 +36,7 @@ public class UserServlet extends jakarta.servlet.http.HttpServlet {
     }
 
     protected model.entity.User currentUser(jakarta.servlet.http.HttpServletRequest request) {
-        jakarta.servlet.http.HttpSession session = request.getSession(false);
-        Object value = session == null ? null : session.getAttribute("user");
-        return value instanceof model.entity.User ? (model.entity.User) value : null;
+        return UserSessionUtil.currentUser(request);
     }
 
     protected String required(jakarta.servlet.http.HttpServletRequest request, String name) {
@@ -50,10 +54,6 @@ public class UserServlet extends jakarta.servlet.http.HttpServlet {
         public final String message;
         ApiMessage(String message) { this.message = message; }
     }
-
-    private final UserServiceImpl service = new UserServiceImpl();
-    private final OrderServiceImpl orders = new OrderServiceImpl();
-    private final AccountEmailNotificationService accountEmailService = new AccountEmailNotificationService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -134,29 +134,58 @@ public class UserServlet extends jakarta.servlet.http.HttpServlet {
             throws IOException {
         String name = required(request, "fullName");
         String email = required(request, "email");
-        String password = required(request, "password");
+        String password = request.getParameter("password");
         String phone = required(request, "phone");
-        if (name == null || email == null || password == null || phone == null) {
+        String address = request.getParameter("address");
+
+        if (!service.hoTenHopLe(name) || !service.emailHopLe(email) || !service.matKhauHopLe(password)
+                || phone == null || phone.length() > 40 || (address != null && address.length() > 1000)) {
             send(response, HttpServletResponse.SC_BAD_REQUEST,
-                    new ApiMessage("Thiếu thông tin đăng ký"));
+                    new ApiMessage("Thông tin đăng ký không hợp lệ; mật khẩu tối thiểu 8 ký tự"));
             return;
         }
 
         User user = new User();
         user.setUserId(UUID.randomUUID().toString());
         user.setFullName(name);
-        user.setEmail(email);
+        String normalizedEmail = email.trim().toLowerCase(java.util.Locale.ROOT);
+        user.setEmail(normalizedEmail);
         user.setPassword(password);
         user.setPhone(phone);
-        user.setAddress(request.getParameter("address"));
+        user.setAddress(address);
+
         try {
-            if (!service.dangKy(user)) {
+            if (service.emailDaTonTai(normalizedEmail)) {
+                send(response, HttpServletResponse.SC_CONFLICT,
+                        new ApiMessage("Email đã được sử dụng"));
+                return;
+            }
+
+            String rawToken = EmailVerificationTokens.generate();
+
+            if (!service.dangKyChoXacMinh(user, EmailVerificationTokens.hash(rawToken),
+                    EmailVerificationTokens.expiresAt())) {
+                if (service.emailDaTonTai(normalizedEmail)) {
+                    send(response, HttpServletResponse.SC_CONFLICT,
+                            new ApiMessage("Email đã được sử dụng"));
+                    return;
+                }
                 send(response, HttpServletResponse.SC_CONFLICT,
                         new ApiMessage("Không thể tạo tài khoản"));
                 return;
             }
-            send(response, HttpServletResponse.SC_CREATED,
-                    new ApiMessage("Đăng ký thành công"));
+
+            boolean verificationSent = accountEmailService.sendVerificationCode(user, rawToken, false);
+
+            if (!verificationSent) {
+                service.xoaUser(user.getUserId());
+                send(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                        new ApiMessage("Không gửi được mã xác nhận. Kiểm tra cấu hình email rồi thử đăng ký lại."));
+                return;
+            }
+            
+            send(response, HttpServletResponse.SC_ACCEPTED,
+                    new ApiMessage("Mã xác nhận đã được gửi đến email."));
         } catch (RuntimeException exception) {
             send(response, HttpServletResponse.SC_CONFLICT,
                     new ApiMessage("Email đã được sử dụng hoặc dữ liệu không hợp lệ"));
@@ -166,13 +195,13 @@ public class UserServlet extends jakarta.servlet.http.HttpServlet {
     private void login(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         User user = service.dangNhap(
-                required(request, "email"), required(request, "password"));
+                required(request, "email"), request.getParameter("password"));
         if (user == null) {
             send(response, HttpServletResponse.SC_UNAUTHORIZED,
                     new ApiMessage("Thông tin đăng nhập không đúng"));
             return;
         }
-        request.getSession(true).setAttribute("user", user);
+        establishUserSession(request, user.getUserId());
         accountEmailService.sendLoginNotification(user);
         send(response, HttpServletResponse.SC_OK, profile(user));
     }
@@ -182,41 +211,74 @@ public class UserServlet extends jakarta.servlet.http.HttpServlet {
         String name = required(request, "fullName");
         String email = required(request, "email");
         String phone = required(request, "phone");
-        if (name == null || email == null || phone == null) {
+        String address = request.getParameter("address");
+        if (!service.hoTenHopLe(name) || !service.emailHopLe(email) || phone == null || phone.length() > 40
+                || (address != null && address.length() > 1000)) {
             send(response, HttpServletResponse.SC_BAD_REQUEST,
                     new ApiMessage("Thiếu thông tin hồ sơ"));
             return;
         }
 
-        user.setFullName(name);
-        user.setEmail(email);
+        String normalizedEmail = email.trim().toLowerCase(java.util.Locale.ROOT);
+        boolean emailChanged = !normalizedEmail.equalsIgnoreCase(user.getEmail());
+        user.setFullName(name.trim());
         user.setPhone(phone);
-        user.setAddress(request.getParameter("address"));
+        user.setAddress(address);
+        if (emailChanged) {
+            if (!service.suaThongTin(user)) {
+                send(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, new ApiMessage("Không thể cập nhật hồ sơ"));
+                return;
+            }
+            String rawToken = EmailVerificationTokens.generate();
+            if (!service.yeuCauDoiEmail(user.getUserId(), normalizedEmail,
+                    EmailVerificationTokens.hash(rawToken), EmailVerificationTokens.expiresAt())) {
+                send(response, HttpServletResponse.SC_CONFLICT, new ApiMessage("Email đã được sử dụng hoặc không hợp lệ"));
+                return;
+            }
+            User recipient = new User();
+            recipient.setEmail(normalizedEmail);
+            recipient.setFullName(user.getFullName());
+            boolean sent = accountEmailService.sendVerificationCode(recipient, rawToken, true);
+            send(response, sent ? HttpServletResponse.SC_ACCEPTED : HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    new ApiMessage("Yêu cầu đổi email đã lưu; email hiện tại được giữ nguyên đến khi xác nhận."));
+            return;
+        }
+        user.setEmail(normalizedEmail);
         if (!service.suaThongTin(user)) {
             send(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     new ApiMessage("Không thể cập nhật hồ sơ"));
             return;
         }
-        request.getSession().setAttribute("user", user);
+        request.getSession().setAttribute("user", user.getUserId());
         send(response, HttpServletResponse.SC_OK, profile(user));
     }
 
     private void changePassword(HttpServletRequest request, HttpServletResponse response,
                                User user) throws IOException {
-        String oldPassword = required(request, "oldPassword");
-        String newPassword = required(request, "newPassword");
+        String oldPassword = request.getParameter("oldPassword");
+        String newPassword = request.getParameter("newPassword");
         if (oldPassword == null || newPassword == null
-                || !oldPassword.equals(user.getPassword()) || newPassword.length() < 8) {
+                || !service.xacThucMatKhau(user.getUserId(), oldPassword)
+                || !service.matKhauHopLe(newPassword)) {
             send(response, HttpServletResponse.SC_BAD_REQUEST,
                     new ApiMessage("Mật khẩu hiện tại không đúng hoặc mật khẩu mới chưa hợp lệ"));
             return;
         }
 
         service.doiMatKhau(user.getUserId(), newPassword);
-        user.setPassword(newPassword);
-        request.getSession().setAttribute("user", user);
+        request.getSession().setAttribute("user", user.getUserId());
         send(response, HttpServletResponse.SC_OK,
                 new ApiMessage("Đổi mật khẩu thành công"));
+    }
+
+    private void establishUserSession(HttpServletRequest request, String userId) {
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession(true);
+        } else {
+            request.changeSessionId();
+        }
+        session.setAttribute("user", userId);
     }
 
     private Map<String, Object> profile(User user) {

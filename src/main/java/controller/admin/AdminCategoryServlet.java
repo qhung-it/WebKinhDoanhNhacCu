@@ -82,15 +82,19 @@ public class AdminCategoryServlet extends HttpServlet {
     @Override
     protected void service(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        if ("PATCH".equalsIgnoreCase(req.getMethod())) { doPatch(req, resp); return; }
+        if ("PATCH".equalsIgnoreCase(req.getMethod())) { 
+            doPatch(req, resp); return; 
+        }
         super.service(req, resp);
     }
 
     protected void doPatch(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String id = idFromPath(req);
+
         if (id == null || categoryService.timDanhMuc(id) == null) {
             ApiUtil.error(resp, 404, "Không tìm thấy danh mục"); return;
         }
+
         JsonObject b = ApiUtil.body(req);
         boolean active = b.has("active") && b.get("active").getAsBoolean();
         categoryService.doiTrangThaiDanhMuc(id, active);
@@ -103,8 +107,12 @@ public class AdminCategoryServlet extends HttpServlet {
         if (id == null || categoryService.timDanhMuc(id) == null) {
             ApiUtil.error(resp, 404, "Không tìm thấy danh mục"); return;
         }
+
         int n = countProducts(id);
-        if (n > 0) { ApiUtil.error(resp, 409, "Không thể xóa: còn " + n + " sản phẩm thuộc danh mục này"); return; }
+        if (n > 0) { 
+            ApiUtil.error(resp, 409, "Không thể xóa: còn " + n + " sản phẩm thuộc danh mục này"); 
+            return; 
+        }
 
         categoryService.xoaDanhMuc(id);
         ApiUtil.ok(resp, Map.of("ok", true));

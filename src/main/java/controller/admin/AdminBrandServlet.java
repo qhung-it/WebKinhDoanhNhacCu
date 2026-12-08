@@ -73,8 +73,14 @@ public class AdminBrandServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         JsonObject body = ApiUtil.body(req);
         String name = ApiUtil.str(body, "name");
-        if (name == null || name.length() < 2) { ApiUtil.error(resp, 400, "Nhập tên thương hiệu"); return; }
-        if (nameExists(name, null)) { ApiUtil.error(resp, 409, "Thương hiệu đã tồn tại"); return; }
+        if (name == null || name.length() < 2) { 
+            ApiUtil.error(resp, 400, "Nhập tên thương hiệu"); 
+            return; 
+        }
+        if (nameExists(name, null)) { 
+            ApiUtil.error(resp, 409, "Thương hiệu đã tồn tại"); 
+            return; 
+        }
 
         Brand b = new Brand();
         b.setBrandId(UUID.randomUUID().toString());
@@ -87,12 +93,21 @@ public class AdminBrandServlet extends HttpServlet {
     protected void doPut(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String id = idFromPath(req);
         Brand b = id == null ? null : brandService.timThuongHieu(id);
-        if (b == null) { ApiUtil.error(resp, 404, "Không tìm thấy thương hiệu"); return; }
+        if (b == null) { 
+            ApiUtil.error(resp, 404, "Không tìm thấy thương hiệu"); 
+            return; 
+        }
 
         JsonObject body = ApiUtil.body(req);
         String name = ApiUtil.str(body, "name");
-        if (name == null || name.length() < 2) { ApiUtil.error(resp, 400, "Nhập tên thương hiệu"); return; }
-        if (nameExists(name, id)) { ApiUtil.error(resp, 409, "Thương hiệu đã tồn tại"); return; }
+        if (name == null || name.length() < 2) { 
+            ApiUtil.error(resp, 400, "Nhập tên thương hiệu"); 
+            return; 
+        }
+        if (nameExists(name, id)) { 
+            ApiUtil.error(resp, 409, "Thương hiệu đã tồn tại"); 
+            return; 
+        }
 
         apply(b, body);
         brandService.suaThuongHieu(b);

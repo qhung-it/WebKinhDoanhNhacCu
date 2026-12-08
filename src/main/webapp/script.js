@@ -73,7 +73,10 @@ const cartSubtotal = () =>
 const cartPromotionDiscount = () =>
   cart.reduce((sum, item) => {
     const product = byId(item.id);
-    return sum + (product ? (product.price - productDisplayPrice(product)) * item.qty : 0);
+    return (
+      sum +
+      (product ? (product.price - productDisplayPrice(product)) * item.qty : 0)
+    );
   }, 0);
 
 function saveCart() {
@@ -488,6 +491,7 @@ const contextPath = (() => {
 })();
 
 async function apiRequest(path, method = "GET", data = null) {
+  const requestMethod = method.toUpperCase();
   const options = { method, credentials: "same-origin", headers: {} };
   if (data) {
     const formData = new URLSearchParams(data);
@@ -499,8 +503,41 @@ async function apiRequest(path, method = "GET", data = null) {
       options.body = formData;
     }
   }
-  const response = await fetch(contextPath + path, options);
+  const url = contextPath + path;
+  const sourceForm =
+    document.activeElement && document.activeElement.closest
+      ? document.activeElement.closest("form")
+      : null;
+  const localBackoff = window.ClientBackoff.check(
+    url,
+    requestMethod,
+    sourceForm,
+  );
+  if (localBackoff) throw new Error(localBackoff);
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(requestMethod)) {
+    options.headers["X-CSRF-Token"] = await window.CsrfClient.token();
+  }
+
+  const response = await fetch(url, options);
   const body = await response.json().catch(() => ({}));
+  if (response.status === 429) {
+    throw new Error(
+      window.ClientBackoff.activate(
+        url,
+        requestMethod,
+        response.headers.get("Retry-After"),
+        sourceForm,
+      ),
+    );
+  }
+  if (response.status === 403 && body.error === "CSRF token invalid") {
+    throw new Error(
+      body.message || "Phiên bảo mật đã hết hạn. Vui lòng tải lại trang.",
+    );
+  }
+  if (response.ok && /\/logout\/?$/.test(path)) {
+    await window.CsrfClient.refresh();
+  }
   if (!response.ok)
     throw new Error(
       body.message || "Yêu cầu thất bại (" + response.status + ")",
@@ -513,7 +550,9 @@ function normalizeUser(user) {
 }
 
 function localProductId(databaseId) {
-  const product = PRODUCTS.find((item) => String(item.dbId) === String(databaseId));
+  const product = PRODUCTS.find(
+    (item) => String(item.dbId) === String(databaseId),
+  );
   if (product) return product.id;
   const numericId = Number(String(databaseId).replace(/\D/g, ""));
   return Number.isFinite(numericId) && numericId > 0 ? numericId : null;
@@ -1326,8 +1365,15 @@ function getCoupon() {
 function couponIsUsable(coupon) {
   if (!coupon || coupon.active === false) return false;
   const now = new Date();
-  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
-  return (!coupon.start || coupon.start <= today) && (!coupon.end || coupon.end >= today);
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+  return (
+    (!coupon.start || coupon.start <= today) &&
+    (!coupon.end || coupon.end >= today)
+  );
 }
 /* ---------- Hạng thành viên (tính theo tổng chi tiêu các đơn không bị hủy) ---------- */
 function userSpend(email) {
@@ -1339,7 +1385,12 @@ function userSpend(email) {
 function getTier(email) {
   const spend = userSpend(email);
   const list = TIERS.slice().sort((a, b) => a.min - b.min);
-  let t = list[0] || { key: "member", name: "\u0054h\u00e0nh vi\u00ean", min: 0, color: "var(--primary)" };
+  let t = list[0] || {
+    key: "member",
+    name: "\u0054h\u00e0nh vi\u00ean",
+    min: 0,
+    color: "var(--primary)",
+  };
   list.forEach((x) => {
     if (spend >= x.min) t = x;
   });
@@ -1374,7 +1425,10 @@ function calcTotals() {
     tierDiscount,
     tierName: tier ? tier.name : "",
     ship,
-    total: Math.max(0, sub - discount - tierDiscount - promotionDiscount + ship),
+    total: Math.max(
+      0,
+      sub - discount - tierDiscount - promotionDiscount + ship,
+    ),
     code: c && sub >= c.min ? code : "",
   };
 }
@@ -1502,7 +1556,10 @@ function initCart() {
       if (act.dataset.act === "minus") nextQuantity = item ? item.qty - 1 : 0;
       try {
         const p = byId(id);
-        if (act.dataset.act === "remove" || (act.dataset.act === "minus" && nextQuantity < 1))
+        if (
+          act.dataset.act === "remove" ||
+          (act.dataset.act === "minus" && nextQuantity < 1)
+        )
           await apiRequest(
             "/cart?productId=" + encodeURIComponent(p.dbId || p.id),
             "DELETE",
@@ -1539,7 +1596,8 @@ function initCart() {
         return;
       }
       const c = COUPONS[code];
-      if (!couponIsUsable(c)) return showToast("Mã khuyến mãi không còn hiệu lực", "error");
+      if (!couponIsUsable(c))
+        return showToast("Mã khuyến mãi không còn hiệu lực", "error");
       if (!c) return showToast("Mã giảm giá không hợp lệ", "error");
       if (cartSubtotal() < c.min)
         return showToast(
@@ -1583,11 +1641,17 @@ function initCheckout() {
   }
   const t = calcTotals();
   const depositEligible = Number(t.total) >= 100000000;
-  const depositAmount = Math.round(Number(t.total) * 0.30);
+  const depositAmount = Math.round(Number(t.total) * 0.3);
   const depositBlock = depositEligible
     ? '<div class="deposit-box"><strong><i class="fas fa-hand-holding-dollar"></i> L&#7921;a ch&#7885;n &#273;&#7863;t c&#7885;c</strong>' +
-      '<label class="pay-option"><input type="radio" name="deposit" value="full" checked><i class="fas fa-circle-check"></i><div><strong>Thanh to&#225;n to&#224;n b&#7897;</strong><span>' + fmt(t.total) + '</span></div></label>' +
-      '<label class="pay-option"><input type="radio" name="deposit" value="deposit"><i class="fas fa-piggy-bank"></i><div><strong>&#272;&#7863;t c&#7885;c 30% = ' + fmt(depositAmount) + '</strong><span>C&#242;n l&#7841;i ' + fmt(Number(t.total) - depositAmount) + ' thanh to&#225;n khi nh&#7853;n h&#224;ng</span></div></label></div>'
+      '<label class="pay-option"><input type="radio" name="deposit" value="full" checked><i class="fas fa-circle-check"></i><div><strong>Thanh to&#225;n to&#224;n b&#7897;</strong><span>' +
+      fmt(t.total) +
+      "</span></div></label>" +
+      '<label class="pay-option"><input type="radio" name="deposit" value="deposit"><i class="fas fa-piggy-bank"></i><div><strong>&#272;&#7863;t c&#7885;c 30% = ' +
+      fmt(depositAmount) +
+      "</strong><span>C&#242;n l&#7841;i " +
+      fmt(Number(t.total) - depositAmount) +
+      " thanh to&#225;n khi nh&#7853;n h&#224;ng</span></div></label></div>"
     : "";
   root.innerHTML =
     '<form id="checkoutForm" class="checkout-layout" novalidate><div class="checkout-main">' +
@@ -1699,21 +1763,38 @@ function initCheckout() {
         paymentMethod: $('input[name="pay"]:checked').value,
         deposit: depositSelected ? "true" : "false",
         couponCode: calcTotals().code,
-        items: JSON.stringify(cart.map((item) => {
-          const product = byId(item.id);
-          return product ? { productId: product.dbId || product.id, quantity: item.qty } : null;
-        }).filter(Boolean)),
+        items: JSON.stringify(
+          cart
+            .map((item) => {
+              const product = byId(item.id);
+              return product
+                ? { productId: product.dbId || product.id, quantity: item.qty }
+                : null;
+            })
+            .filter(Boolean),
+        ),
       });
-      sessionStorage.setItem("soundora_last_order", JSON.stringify({
-        ...order,
-        customerName: name,
-        phone,
-        paymentMethod: $('input[name="pay"]:checked').value,
-        items: cart.map((item) => {
-          const product = byId(item.id);
-          return product ? { name: product.name, price: product.price, quantity: item.qty } : null;
-        }).filter(Boolean),
-      }));
+      sessionStorage.setItem(
+        "soundora_last_order",
+        JSON.stringify({
+          ...order,
+          customerName: name,
+          phone,
+          paymentMethod: $('input[name="pay"]:checked').value,
+          items: cart
+            .map((item) => {
+              const product = byId(item.id);
+              return product
+                ? {
+                    name: product.name,
+                    price: product.price,
+                    quantity: item.qty,
+                  }
+                : null;
+            })
+            .filter(Boolean),
+        }),
+      );
       location.href = "order-success.html";
       return;
       root.innerHTML =
@@ -1740,23 +1821,67 @@ function initOrderSuccess() {
     order = null;
   }
   if (!order) {
-    root.innerHTML = '<div class="summary-box" style="text-align:center;padding:48px 24px"><h2>Chưa có thông tin đơn hàng</h2><p>Hãy đặt hàng trước để xem xác nhận đơn.</p><a class="btn btn-primary" href="products.html">Mua sắm</a></div>';
+    root.innerHTML =
+      '<div class="summary-box" style="text-align:center;padding:48px 24px"><h2>Chưa có thông tin đơn hàng</h2><p>Hãy đặt hàng trước để xem xác nhận đơn.</p><a class="btn btn-primary" href="products.html">Mua sắm</a></div>';
     return;
   }
-  const methods = { cod: "Thanh toán khi nhận hàng (COD)", bank: "Chuyển khoản ngân hàng", momo: "Ví điện tử" };
+  const methods = {
+    cod: "Thanh toán khi nhận hàng (COD)",
+    bank: "Chuyển khoản ngân hàng",
+    momo: "Ví điện tử",
+  };
   const items = Array.isArray(order.items) ? order.items : [];
-  const depositInfo = Number(order.depositAmount || 0) > 0
-    ? '<div class="summary-box" style="margin-top:20px"><h3>Th&#244;ng tin &#273;&#7863;t c&#7885;c</h3><div class="sum-row"><span>Ti&#7873;n &#273;&#7863;t c&#7885;c (30%)</span><strong>' +
-      fmt(order.depositAmount) + '</strong></div><div class="sum-row"><span>Tr&#7841;ng th&#225;i</span><strong>' +
-      esc(order.depositStatus || "PENDING") + '</strong></div><div class="sum-row"><span>C&#242;n l&#7841;i khi nh&#7853;n h&#224;ng</span><strong>' +
-      fmt(order.remainingAmount || 0) + '</strong></div></div>'
-    : "";
+  const depositInfo =
+    Number(order.depositAmount || 0) > 0
+      ? '<div class="summary-box" style="margin-top:20px"><h3>Th&#244;ng tin &#273;&#7863;t c&#7885;c</h3><div class="sum-row"><span>Ti&#7873;n &#273;&#7863;t c&#7885;c (30%)</span><strong>' +
+        fmt(order.depositAmount) +
+        '</strong></div><div class="sum-row"><span>Tr&#7841;ng th&#225;i</span><strong>' +
+        esc(order.depositStatus || "PENDING") +
+        '</strong></div><div class="sum-row"><span>C&#242;n l&#7841;i khi nh&#7853;n h&#224;ng</span><strong>' +
+        fmt(order.remainingAmount || 0) +
+        "</strong></div></div>"
+      : "";
   root.innerHTML =
-    '<div class="checkout-layout"><section class="checkout-main"><div class="summary-box" style="text-align:center;padding:36px 24px"><div style="font-size:52px;color:var(--primary)"><i class="fas fa-circle-check"></i></div><h1>Đặt hàng thành công</h1><p>Soundora đã nhận được đơn hàng của bạn.</p><p><strong>Mã đơn hàng: ' + esc(order.orderId || "") + '</strong></p><span class="order-status">' + esc(order.status || "PENDING") + '</span></div>' +
-    '<div class="summary-box" style="margin-top:20px"><h3>Thông tin nhận hàng</h3><p><strong>' + esc(order.customerName || "") + '</strong></p><p>' + esc(order.phone || "") + '</p><p>' + esc(order.shippingAddress || "") + '</p><p>Phương thức: ' + esc(methods[order.paymentMethod] || order.paymentMethod || "") + '</p><p>Ngày đặt: ' + esc(order.orderDate || "") + '</p></div>' + depositInfo + '</section>' +
+    '<div class="checkout-layout"><section class="checkout-main"><div class="summary-box" style="text-align:center;padding:36px 24px"><div style="font-size:52px;color:var(--primary)"><i class="fas fa-circle-check"></i></div><h1>Đặt hàng thành công</h1><p>Soundora đã nhận được đơn hàng của bạn.</p><p><strong>Mã đơn hàng: ' +
+    esc(order.orderId || "") +
+    '</strong></p><span class="order-status">' +
+    esc(order.status || "PENDING") +
+    "</span></div>" +
+    '<div class="summary-box" style="margin-top:20px"><h3>Thông tin nhận hàng</h3><p><strong>' +
+    esc(order.customerName || "") +
+    "</strong></p><p>" +
+    esc(order.phone || "") +
+    "</p><p>" +
+    esc(order.shippingAddress || "") +
+    "</p><p>Phương thức: " +
+    esc(methods[order.paymentMethod] || order.paymentMethod || "") +
+    "</p><p>Ngày đặt: " +
+    esc(order.orderDate || "") +
+    "</p></div>" +
+    depositInfo +
+    "</section>" +
     '<aside><div class="summary-box"><h3>Chi tiết đơn hàng</h3>' +
-    items.map((item) => '<div class="sum-row"><span>' + esc(item.name) + ' × ' + esc(item.quantity) + '</span><strong>' + fmt(Number(item.price) * Number(item.quantity)) + '</strong></div>').join("") +
-    '<div class="sum-row"><span>Tạm tính</span><strong>' + fmt(order.subtotal || 0) + '</strong></div><div class="sum-row"><span>Giảm giá</span><strong>−' + fmt(order.discount || 0) + '</strong></div><div class="sum-row"><span>Phí vận chuyển</span><strong>' + fmt(order.shippingFee || 0) + '</strong></div><div class="sum-row total"><span>Tổng cộng</span><strong>' + fmt(order.totalAmount || 0) + '</strong></div></div><a class="btn btn-primary" href="products.html" style="width:100%;justify-content:center;margin-top:16px">Tiếp tục mua sắm</a><a class="btn btn-outline" href="login.html" style="width:100%;justify-content:center;margin-top:10px">Xem tài khoản</a></aside></div>';
+    items
+      .map(
+        (item) =>
+          '<div class="sum-row"><span>' +
+          esc(item.name) +
+          " × " +
+          esc(item.quantity) +
+          "</span><strong>" +
+          fmt(Number(item.price) * Number(item.quantity)) +
+          "</strong></div>",
+      )
+      .join("") +
+    '<div class="sum-row"><span>Tạm tính</span><strong>' +
+    fmt(order.subtotal || 0) +
+    '</strong></div><div class="sum-row"><span>Giảm giá</span><strong>−' +
+    fmt(order.discount || 0) +
+    '</strong></div><div class="sum-row"><span>Phí vận chuyển</span><strong>' +
+    fmt(order.shippingFee || 0) +
+    '</strong></div><div class="sum-row total"><span>Tổng cộng</span><strong>' +
+    fmt(order.totalAmount || 0) +
+    '</strong></div></div><a class="btn btn-primary" href="products.html" style="width:100%;justify-content:center;margin-top:16px">Tiếp tục mua sắm</a><a class="btn btn-outline" href="login.html" style="width:100%;justify-content:center;margin-top:10px">Xem tài khoản</a></aside></div>';
 }
 
 function renderWishlist() {
@@ -2010,6 +2135,20 @@ function initInfo() {
 function initAuth() {
   const root = $("#authRoot");
   if (!root) return;
+  function bindPasswordToggles() {
+    $$("[data-password-toggle]", root).forEach((button) => {
+      button.addEventListener("click", () => {
+        const input = $("#" + button.dataset.passwordToggle, root);
+        const icon = $("i", button);
+        const reveal = input.type === "password";
+        input.type = reveal ? "text" : "password";
+        icon.classList.toggle("fa-eye", !reveal);
+        icon.classList.toggle("fa-eye-slash", reveal);
+        button.setAttribute("aria-label", reveal ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+        button.setAttribute("aria-pressed", String(reveal));
+      });
+    });
+  }
   function render(tab) {
     const u = getUser();
     if (u) return renderAccount(u);
@@ -2021,9 +2160,10 @@ function initAuth() {
       (tab === "register" ? "active" : "") +
       '">Đăng ký</button></div>' +
       (tab === "login"
-        ? '<form id="loginForm" novalidate><div class="form-group"><label for="lEmail">Email</label><input id="lEmail" type="email" placeholder="email@example.com"></div><div class="form-group"><label for="lPass">Mật khẩu</label><input id="lPass" type="password" placeholder="Nhập mật khẩu"></div><button class="btn btn-primary btn-lg" style="width:100%;justify-content:center">Đăng nhập</button></form>'
-        : '<form id="regForm" novalidate><div class="form-group"><label for="rName">Họ tên</label><input id="rName" type="text" placeholder="Nguyễn Văn A"></div><div class="form-row"><div class="form-group"><label for="rEmail">Email</label><input id="rEmail" type="email" placeholder="email@example.com"></div><div class="form-group"><label for="rPhone">Số điện thoại</label><input id="rPhone" type="tel" placeholder="0912345678"></div></div><div class="form-group"><label for="rPass">Mật khẩu (tối thiểu 6 ký tự)</label><input id="rPass" type="password"></div><div class="form-group"><label for="rPass2">Nhập lại mật khẩu</label><input id="rPass2" type="password"></div><button class="btn btn-primary btn-lg" style="width:100%;justify-content:center">Tạo tài khoản</button></form>') +
+        ? '<form id="loginForm" novalidate><div class="form-group"><label for="lEmail">Email</label><input id="lEmail" type="email" placeholder="email@example.com"></div><div class="form-group"><label for="lPass">Mật khẩu</label><div class="password-field"><input id="lPass" type="password" placeholder="Nhập mật khẩu"><button class="password-visibility-toggle" type="button" data-password-toggle="lPass" aria-label="Hiện mật khẩu" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div></div><button class="btn btn-primary btn-lg" style="width:100%;justify-content:center">Đăng nhập</button></form>'
+        : '<form id="regForm" novalidate><div class="form-group"><label for="rName">Họ tên</label><input id="rName" type="text" placeholder="Nguyễn Văn A"></div><div class="form-row"><div class="form-group"><label for="rEmail">Email</label><input id="rEmail" type="email" placeholder="email@example.com"></div><div class="form-group"><label for="rPhone">Số điện thoại</label><input id="rPhone" type="tel" placeholder="0912345678"></div></div><div class="form-group"><label for="rPass">Mật khẩu (8 đến 128 ký tự)</label><div class="password-field"><input id="rPass" type="password"><button class="password-visibility-toggle" type="button" data-password-toggle="rPass" aria-label="Hiện mật khẩu" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div></div><div class="form-group"><label for="rPass2">Nhập lại mật khẩu</label><input id="rPass2" type="password"></div><button class="btn btn-primary btn-lg" style="width:100%;justify-content:center">Tạo tài khoản</button></form>') +
       "";
+    bindPasswordToggles();
     $$(".auth-tabs button", root).forEach((b) =>
       b.addEventListener("click", () => render(b.dataset.t)),
     );
@@ -2054,26 +2194,25 @@ function initAuth() {
           phone = $("#rPhone").value.trim(),
           p1 = $("#rPass").value,
           p2 = $("#rPass2").value;
-        if (name.length < 2) return showToast("Vui lòng nhập họ tên", "error");
+        if (name.length < 2 || [...name].length > 40)
+          return showToast("Tên cần từ 2 đến 40 ký tự", "error");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           return showToast("Email không hợp lệ", "error");
         if (!/^(0|\+84)\d{9,10}$/.test(phone))
           return showToast("Số điện thoại không hợp lệ", "error");
-        if (p1.length < 6)
-          return showToast("Mật khẩu tối thiểu 6 ký tự", "error");
+        if ([...p1].length < 8 || [...p1].length > 128)
+          return showToast("Mật khẩu cần tối thiểu 8 ký tự", "error");
         if (p1 !== p2)
           return showToast("Mật khẩu nhập lại không khớp", "error");
         try {
-          window.currentUser = normalizeUser(await apiRequest("/user/register", "POST", {
+          await apiRequest("/user/register", "POST", {
             fullName: name,
             email,
             phone,
             password: p1,
-          }));
-          await loadUserData();
-          showToast("Tạo tài khoản thành công!");
-          initUserButton();
-          render();
+          });
+          window.location.assign(contextPath + "/verify-code.html");
+          return;
         } catch (error) {
           showToast(error.message, "error");
         }
@@ -2109,7 +2248,16 @@ function initAuth() {
                 '<div class="order-card"><div class="order-head"><strong>#' +
                 esc(o.orderId) +
                 '</strong><span class="order-status">' +
-                esc(({ PROCESSING: '\u0110ang x\u1eed l\u00fd', CONFIRMED: '\u0110\u00e3 x\u00e1c nh\u1eadn', SHIPPING: '\u0110ang giao', DELIVERED: '\u0110\u00e3 giao - ch\u1edd thanh to\u00e1n', COMPLETED: 'Ho\u00e0n th\u00e0nh', CANCELLED: '\u0110\u00e3 h\u1ee7y' })[o.status] || o.status) +
+                esc(
+                  {
+                    PROCESSING: "\u0110ang x\u1eed l\u00fd",
+                    CONFIRMED: "\u0110\u00e3 x\u00e1c nh\u1eadn",
+                    SHIPPING: "\u0110ang giao",
+                    DELIVERED: "\u0110\u00e3 giao - ch\u1edd thanh to\u00e1n",
+                    COMPLETED: "Ho\u00e0n th\u00e0nh",
+                    CANCELLED: "\u0110\u00e3 h\u1ee7y",
+                  }[o.status] || o.status,
+                ) +
                 "</span><small>" +
                 esc(o.orderDate || "") +
                 "</small></div>" +
@@ -2117,8 +2265,11 @@ function initAuth() {
                 fmt(o.totalAmount || 0) +
                 "</strong></div>" +
                 (Number(o.depositAmount || 0) > 0
-                  ? '<small class="text-muted">&#272;&#7863;t c&#7885;c: ' + fmt(o.depositAmount) +
-                    ' &middot; C&#242;n l&#7841;i: ' + fmt(o.remainingAmount || 0) + '</small>'
+                  ? '<small class="text-muted">&#272;&#7863;t c&#7885;c: ' +
+                    fmt(o.depositAmount) +
+                    " &middot; C&#242;n l&#7841;i: " +
+                    fmt(o.remainingAmount || 0) +
+                    "</small>"
                   : "") +
                 "</div>",
             )

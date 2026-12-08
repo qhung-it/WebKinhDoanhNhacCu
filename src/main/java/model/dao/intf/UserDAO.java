@@ -17,6 +17,16 @@ public interface UserDAO {
 
     User findByEmail(String email);
 
+    boolean existsByEmail(String email);
+
+    boolean existsByEmailExceptUser(String email, String userId);
+
+    boolean existsByPendingEmail(String email);
+
+    User findByPendingEmail(String email);
+
+    User findByEmailVerificationTokenHash(String tokenHash);
+
     List<User> findAll();
 
     List<User> findByRole(Role role);

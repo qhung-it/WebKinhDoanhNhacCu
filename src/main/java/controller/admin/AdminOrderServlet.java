@@ -26,7 +26,7 @@ public class AdminOrderServlet extends HttpServlet {
     private final PaymentReceiptEmailService receiptEmailService = new PaymentReceiptEmailService();
 
     private String payLabel(Order order, Payment payment) {
-        if (payment == null || payment.getPaymentStatus() == null) return "Ch\u01b0a thanh to\u00e1n";
+        if (payment == null || payment.getPaymentStatus() == null) return "Chưa thanh toán";
         if (payment.getPaymentStatus() == model.PaymentStatus.COMPLETED
                 && order.getDeposit() != null
                 && payment.getAmount() != null
@@ -35,9 +35,9 @@ public class AdminOrderServlet extends HttpServlet {
             return "DEPOSITED";
         }
         switch (payment.getPaymentStatus()) {
-            case COMPLETED: return "\u0110\u00e3 thanh to\u00e1n";
-            case REFUNDED:  return "\u0110\u00e3 ho\u00e0n ti\u1ec1n";
-            default:        return "Ch\u01b0a thanh to\u00e1n";
+            case COMPLETED: return "Đã thanh toán";
+            case REFUNDED:  return "Đã hoàn tiền";
+            default:        return "Chưa thanh toán";
         }
     }
 
@@ -109,7 +109,10 @@ public class AdminOrderServlet extends HttpServlet {
     @Override
     protected void service(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        if ("PATCH".equalsIgnoreCase(req.getMethod())) { doPatch(req, resp); return; }
+        if ("PATCH".equalsIgnoreCase(req.getMethod())) {
+             doPatch(req, resp);
+              return; 
+            }
         super.service(req, resp);
     }
 

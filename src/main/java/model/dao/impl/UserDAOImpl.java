@@ -112,6 +112,92 @@ public class UserDAOImpl implements UserDAO {
     }
 
     @Override
+    public boolean existsByEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return false;
+        }
+        EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
+        try {
+            return !em.createQuery(
+                            "SELECT u.userId FROM User u WHERE u.email = :email",
+                            String.class)
+                    .setParameter("email", email.trim().toLowerCase(java.util.Locale.ROOT))
+                    .setMaxResults(1)
+                    .getResultList()
+                    .isEmpty();
+        } finally {
+            em.close();
+        }
+    }
+
+    @Override
+    public boolean existsByEmailExceptUser(String email, String userId) {
+        if (email == null || email.isBlank()) return false;
+        EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
+        try {
+            return !em.createQuery(
+                            "SELECT u.userId FROM User u WHERE LOWER(u.email) = :email AND u.userId <> :userId",
+                            String.class)
+                    .setParameter("email", email.trim().toLowerCase(java.util.Locale.ROOT))
+                    .setParameter("userId", userId)
+                    .setMaxResults(1)
+                    .getResultList()
+                    .isEmpty();
+        } finally {
+            em.close();
+        }
+    }
+
+    @Override
+    public boolean existsByPendingEmail(String email) {
+        if (email == null || email.isBlank()) return false;
+        EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
+        try {
+            return !em.createQuery(
+                            "SELECT u.userId FROM User u WHERE LOWER(u.pendingEmail) = :email",
+                            String.class)
+                    .setParameter("email", email.trim().toLowerCase(java.util.Locale.ROOT))
+                    .setMaxResults(1)
+                    .getResultList()
+                    .isEmpty();
+        } finally {
+            em.close();
+        }
+    }
+
+    @Override
+    public User findByPendingEmail(String email) {
+        if (email == null || email.isBlank()) return null;
+        EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
+        try {
+            return em.createQuery(
+                            "SELECT u FROM User u WHERE LOWER(u.pendingEmail) = :email",
+                            User.class)
+                    .setParameter("email", email.trim().toLowerCase(java.util.Locale.ROOT))
+                    .setMaxResults(1)
+                    .getResultStream().findFirst().orElse(null);
+        } finally {
+            em.close();
+        }
+    }
+
+    @Override
+    public User findByEmailVerificationTokenHash(String tokenHash) {
+        if (tokenHash == null || tokenHash.isBlank()) return null;
+        EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
+        try {
+            return em.createQuery(
+                            "SELECT u FROM User u WHERE u.emailVerificationTokenHash = :tokenHash",
+                            User.class)
+                    .setParameter("tokenHash", tokenHash)
+                    .setMaxResults(1)
+                    .getResultStream().findFirst().orElse(null);
+        } finally {
+            em.close();
+        }
+    }
+
+    @Override
     public List<User> findAll() {
         EntityManager em = JpaUtil.getEntityManagerFactory().createEntityManager();
 

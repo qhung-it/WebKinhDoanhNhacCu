@@ -54,7 +54,7 @@ public class AdminAuthServlet extends HttpServlet {
         if (path.equals("/login")) {
             JsonObject b = ApiUtil.body(req);
             String email = ApiUtil.str(b, "email");
-            String pass = ApiUtil.str(b, "password");
+            String pass = passwordValue(b, "password");
 
             if (email == null || pass == null) {
                 ApiUtil.error(resp, 400, "Nhập email và mật khẩu");
@@ -69,12 +69,12 @@ public class AdminAuthServlet extends HttpServlet {
                 return;
             }
 
-            HttpSession old = req.getSession(false);
-            if (old != null) {
-                old.invalidate(); // chống session fixation
+            HttpSession s = req.getSession(false);
+            if (s == null) {
+                s = req.getSession(true);
+            } else {
+                req.changeSessionId(); // prevent session fixation while preserving the session CSRF token
             }
-
-            HttpSession s = req.getSession(true);
             Map<String, Object> info = toSession(u);
             s.setAttribute("adminUser", info);
             ApiUtil.ok(resp, info);
@@ -99,24 +99,22 @@ public class AdminAuthServlet extends HttpServlet {
         }
 
         JsonObject body = ApiUtil.body(req);
-        String current = ApiUtil.str(body, "currentPassword");
-        String next = ApiUtil.str(body, "newPassword");
+        String current = passwordValue(body, "currentPassword");
+        String next = passwordValue(body, "newPassword");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> admin = (Map<String, Object>) session.getAttribute("adminUser");
-        User user = userService.dangNhap(String.valueOf(admin.get("email")), current);
-
-        if (user == null) {
+        if (current == null || !userService.xacThucMatKhau(String.valueOf(admin.get("id")), current)) {
             ApiUtil.error(resp, 400, "Mật khẩu hiện tại không chính xác");
             return;
         }
 
-        if (next == null || next.length() < 6) {
-            ApiUtil.error(resp, 400, "Mật khẩu mới tối thiểu 6 ký tự");
+        if (!userService.matKhauHopLe(next)) {
+            ApiUtil.error(resp, 400, "Mật khẩu mới cần ít nhất 8 ký tự");
             return;
         }
 
-        userService.doiMatKhau(user.getUserId(), next);
+        userService.doiMatKhau(String.valueOf(admin.get("id")), next);
         ApiUtil.ok(resp, Map.of("ok", true));
     }
 
@@ -127,5 +125,11 @@ public class AdminAuthServlet extends HttpServlet {
         m.put("email", u.getEmail());
         m.put("role", u.getRole().name().toLowerCase()); // "admin" khớp với ROLES.admin trong admin.js
         return m;
+    }
+
+    private String passwordValue(JsonObject body, String key) {
+        return body.has(key) && body.get(key).isJsonPrimitive()
+                && body.getAsJsonPrimitive(key).isString()
+                ? body.get(key).getAsString() : null;
     }
 }

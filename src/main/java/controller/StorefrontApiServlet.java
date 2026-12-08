@@ -34,6 +34,7 @@ import controller.service.intf.ReviewService;
 import controller.service.intf.SiteSettingService;
 import controller.service.intf.UserService;
 import controller.util.ApiUtil;
+import controller.util.EmailVerificationTokens;
 import model.PaymentMethod;
 import model.Role;
 import model.entity.*;
@@ -206,26 +207,28 @@ public class StorefrontApiServlet extends HttpServlet {
         JsonObject body = ApiUtil.body(req);
 
         if (p.equals("/auth/login")) {
-            User user = userService.dangNhap(ApiUtil.str(body, "email"), ApiUtil.str(body, "password"));
+            User user = userService.dangNhap(ApiUtil.str(body, "email"), passwordValue(body, "password"));
             if (user == null || user.getRole() != Role.USER) {
                 ApiUtil.error(resp, 401, "Email hoặc mật khẩu không đúng");
                 return;
             }
-            req.getSession(true).setAttribute("storeUserId", user.getUserId());
+            establishStoreSession(req, user.getUserId());
             accountEmailService.sendLoginNotification(user);
             ApiUtil.ok(resp, userMap(user));
         } else if (p.equals("/auth/register")) {
             String name = ApiUtil.str(body, "name");
             String email = ApiUtil.str(body, "email");
             String phone = ApiUtil.str(body, "phone");
-            String password = ApiUtil.str(body, "password");
+            String password = passwordValue(body, "password");
 
-            if (name == null || name.length() < 2 || email == null || phone == null || password == null || password.length() < 6) {
+            if (!userService.hoTenHopLe(name) || !userService.emailHopLe(email) || phone == null
+                    || phone.length() > 40 || !userService.matKhauHopLe(password)) {
                 ApiUtil.error(resp, 400, "Thông tin đăng ký không hợp lệ");
                 return;
             }
 
-            if (userService.getDanhSachUser().stream().anyMatch(u -> email.equalsIgnoreCase(u.getEmail()))) {
+            String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+            if (userService.emailDaTonTai(normalizedEmail)) {
                 ApiUtil.error(resp, 409, "Email đã được sử dụng");
                 return;
             }
@@ -233,15 +236,28 @@ public class StorefrontApiServlet extends HttpServlet {
             User user = new User();
             user.setUserId(UUID.randomUUID().toString());
             user.setFullName(name);
-            user.setEmail(email.toLowerCase(Locale.ROOT));
+            user.setEmail(normalizedEmail);
             user.setPhone(phone);
             user.setPassword(password);
             user.setRole(Role.USER);
 
-            userService.dangKy(user);
-            req.getSession(true).setAttribute("storeUserId", user.getUserId());
-            accountEmailService.sendWelcome(user);
-            ApiUtil.json(resp, 201, userMap(user));
+            String rawToken = EmailVerificationTokens.generate();
+            if (!userService.dangKyChoXacMinh(user, EmailVerificationTokens.hash(rawToken),
+                    EmailVerificationTokens.expiresAt())) {
+                if (userService.emailDaTonTai(normalizedEmail)) {
+                    ApiUtil.error(resp, 409, "Email đã được sử dụng");
+                    return;
+                }
+                ApiUtil.error(resp, 400, "Mật khẩu cần tối thiểu 8 ký tự");
+                return;
+            }
+            boolean sent = accountEmailService.sendVerificationCode(user, rawToken, false);
+            if (!sent) {
+                userService.xoaUser(user.getUserId());
+                ApiUtil.error(resp, 503, "Không gửi được mã xác nhận. Kiểm tra cấu hình email rồi thử đăng ký lại.");
+                return;
+            }
+            ApiUtil.json(resp, 202, Map.of("message", "Mã xác nhận đã được gửi đến email."));
         } else if (p.equals("/auth/logout")) {
             HttpSession session = req.getSession(false);
             if (session != null) {
@@ -455,6 +471,12 @@ public class StorefrontApiServlet extends HttpServlet {
         return req.getPathInfo() == null ? "/" : req.getPathInfo();
     }
 
+    private String passwordValue(JsonObject body, String key) {
+        return body.has(key) && body.get(key).isJsonPrimitive()
+                && body.getAsJsonPrimitive(key).isString()
+                ? body.get(key).getAsString() : null;
+    }
+
     private String idFromPath(HttpServletRequest req) {
         String[] parts = path(req).split("/");
         return parts.length > 2 ? parts[2] : null;
@@ -464,6 +486,16 @@ public class StorefrontApiServlet extends HttpServlet {
         HttpSession session = req.getSession(false);
         Object id = (session == null) ? null : session.getAttribute("storeUserId");
         return (id == null) ? null : userService.timUser(String.valueOf(id));
+    }
+
+    private void establishStoreSession(HttpServletRequest req, String userId) {
+        HttpSession session = req.getSession(false);
+        if (session == null) {
+            session = req.getSession(true);
+        } else {
+            req.changeSessionId();
+        }
+        session.setAttribute("storeUserId", userId);
     }
 
     private Map<String, Object> userMap(User user) {

@@ -809,3 +809,9 @@ table.tbl {
     grid-template-columns: 1fr;
   }
 }
+.admin-password-field { position: relative; }
+.admin-password-field > .input { padding-right: 44px; }
+.admin-password-toggle { position: absolute; top: 50%; right: 12px; display: grid; place-items: center; padding: 6px; color: var(--mute); background: transparent; transform: translateY(-50%); }
+.admin-password-toggle:hover { color: var(--p); }
+.admin-password-toggle:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; border-radius: 4px; }
+#lgPass::-ms-reveal { display: none; }

@@ -1,6 +1,7 @@
 package controller.User;
 
 import controller.service.impl.ProductServiceImpl;
+import controller.util.UserSessionUtil;
 import model.dao.impl.ProductDAOImpl;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,9 +31,7 @@ public class ProductServlet extends jakarta.servlet.http.HttpServlet {
     }
 
     protected model.entity.User currentUser(jakarta.servlet.http.HttpServletRequest request) {
-        jakarta.servlet.http.HttpSession session = request.getSession(false);
-        Object value = session == null ? null : session.getAttribute("user");
-        return value instanceof model.entity.User ? (model.entity.User) value : null;
+        return UserSessionUtil.currentUser(request);
     }
 
     protected String required(jakarta.servlet.http.HttpServletRequest request, String name) {

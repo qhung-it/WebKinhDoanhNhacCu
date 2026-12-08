@@ -6,6 +6,7 @@ import model.Role;
 import org.hibernate.annotations.Nationalized;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,7 +24,20 @@ public class User {
     @Column(name = "email", nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password", nullable = false)
+    // NULL is treated as verified for accounts created before this field existed.
+    @Column(name = "email_verified")
+    private Boolean emailVerified = true;
+
+    @Column(name = "pending_email", length = 254, unique = true)
+    private String pendingEmail;
+
+    @Column(name = "email_verification_token_hash", length = 64, unique = true)
+    private String emailVerificationTokenHash;
+
+    @Column(name = "email_verification_expires_at")
+    private Instant emailVerificationExpiresAt;
+
+    @Column(name = "password", nullable = false, length = 255)
     private String password;
 
     @Column(name = "phone", nullable = false)
@@ -72,6 +86,38 @@ public class User {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified == null || emailVerified;
+    }
+
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
+    }
+
+    public String getPendingEmail() {
+        return pendingEmail;
+    }
+
+    public void setPendingEmail(String pendingEmail) {
+        this.pendingEmail = pendingEmail;
+    }
+
+    public String getEmailVerificationTokenHash() {
+        return emailVerificationTokenHash;
+    }
+
+    public void setEmailVerificationTokenHash(String emailVerificationTokenHash) {
+        this.emailVerificationTokenHash = emailVerificationTokenHash;
+    }
+
+    public Instant getEmailVerificationExpiresAt() {
+        return emailVerificationExpiresAt;
+    }
+
+    public void setEmailVerificationExpiresAt(Instant emailVerificationExpiresAt) {
+        this.emailVerificationExpiresAt = emailVerificationExpiresAt;
     }
 
     public String getPassword() {
@@ -155,22 +201,6 @@ public class User {
         this.email = email;
         this.phone = phone;
         this.address = address;
-    }
-
-    public void changePassword(String oldPassword, String newPassword) {
-        if (oldPassword == null || !this.password.equals(oldPassword)) {
-            throw new IllegalArgumentException("Mật khẩu hiện tại không chính xác");
-        }
-
-        if (newPassword == null || newPassword.trim().isEmpty()) {
-            throw new IllegalArgumentException("Mật khẩu mới không được để trống");
-        }
-
-        if (newPassword.equals(oldPassword)) {
-            throw new IllegalArgumentException("Mật khẩu mới phải khác mật khẩu cũ");
-        }
-
-        this.password = newPassword;
     }
 
     public RankName calculateRank(BigDecimal totalSpending) {

@@ -2,6 +2,7 @@ package controller.User;
 
 import controller.service.impl.OrderServiceImpl;
 import controller.service.impl.PaymentServiceImpl;
+import controller.util.UserSessionUtil;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,9 +27,7 @@ public class PaymentServlet extends jakarta.servlet.http.HttpServlet {
     }
 
     protected model.entity.User currentUser(jakarta.servlet.http.HttpServletRequest request) {
-        jakarta.servlet.http.HttpSession session = request.getSession(false);
-        Object value = session == null ? null : session.getAttribute("user");
-        return value instanceof model.entity.User ? (model.entity.User) value : null;
+        return UserSessionUtil.currentUser(request);
     }
 
     protected String required(jakarta.servlet.http.HttpServletRequest request, String name) {

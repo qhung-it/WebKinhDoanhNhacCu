@@ -38,17 +38,19 @@ public class AdminStaffServlet extends HttpServlet {
         String name = ApiUtil.str(body, "name");
         String email = ApiUtil.str(body, "email");
         String phone = ApiUtil.str(body, "phone");
-        String password = ApiUtil.str(body, "password");
+        String password = body.has("password") && body.get("password").isJsonPrimitive()
+                && body.getAsJsonPrimitive("password").isString()
+                ? body.get("password").getAsString() : null;
 
-        if (name == null || name.length() < 2
-                || email == null || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        if (!userService.hoTenHopLe(name) || !userService.emailHopLe(email)
                 || phone == null || phone.isBlank()
-                || password == null || password.length() < 6) {
-            ApiUtil.error(resp, 400, "Nhập họ tên, email, số điện thoại và mật khẩu hợp lệ (tối thiểu 6 ký tự)");
+                || phone.length() > 40 || !userService.matKhauHopLe(password)) {
+            ApiUtil.error(resp, 400, "Nhập họ tên, email, số điện thoại và mật khẩu hợp lệ");
             return;
         }
 
-        if (userService.getDanhSachUser().stream().anyMatch(u -> email.equalsIgnoreCase(u.getEmail()))) {
+        String normalizedEmail = email.trim().toLowerCase(java.util.Locale.ROOT);
+        if (userService.emailDaTonTai(normalizedEmail)) {
             ApiUtil.error(resp, 409, "Email đã tồn tại");
             return;
         }
@@ -56,12 +58,19 @@ public class AdminStaffServlet extends HttpServlet {
         User user = new User();
         user.setUserId(UUID.randomUUID().toString());
         user.setFullName(name);
-        user.setEmail(email.toLowerCase());
+        user.setEmail(normalizedEmail);
         user.setPhone(phone);
         user.setPassword(password);
         user.setRole(Role.ADMIN);
 
-        userService.dangKy(user);
+        if (!userService.dangKy(user)) {
+            if (userService.emailDaTonTai(normalizedEmail)) {
+                ApiUtil.error(resp, 409, "Email đã tồn tại");
+                return;
+            }
+            ApiUtil.error(resp, 500, "Không thể tạo tài khoản quản trị");
+            return;
+        }
         ApiUtil.json(resp, 201, toMap(user));
     }
 
